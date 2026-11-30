@@ -2328,7 +2328,7 @@ loadState();
       err: '⚠ Save failed: ' + (msg || 'could not write the state file') + '. Click here to retry.'
     }[mode];
     banner.textContent = warn || '';
-    banner.style.display = warn ? 'block' : 'none';
+    banner.style.display = (warn && !GH_ENABLED) ? 'block' : 'none';
   }
   window.addEventListener('beforeunload', function(e){
     if (curMode !== 'on') { e.preventDefault(); e.returnValue = ''; }
