@@ -612,9 +612,9 @@ li.bullet-done::before { content: '✓' !important; color: var(--green) !importa
 .sc-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
 .sc-leg-item { display: flex; align-items: center; gap: 5px; font-family: var(--ff-mono); font-size: 9.5px; color: var(--muted); letter-spacing: .04em; }
 .sc-leg-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.sc-day-hdrs { display: grid; grid-template-columns: repeat(7,1fr); gap: 2px; margin-bottom: 2px; }
+.sc-day-hdrs { display: grid; grid-template-columns: repeat(5,1fr); gap: 2px; margin-bottom: 2px; }
 .sc-dh { text-align: center; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 3px 0; }
-.sc-grid { display: grid; grid-template-columns: repeat(7,1fr); gap: 2px; }
+.sc-grid { display: grid; grid-template-columns: repeat(5,1fr); gap: 2px; }
 .sc-cell { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 5px 4px 4px; min-height: 78px; }
 .sc-cell.empty { background: transparent; border-color: transparent; }
 .sc-cell.we { background: rgba(0,0,0,.02); }
@@ -782,7 +782,26 @@ body.pdf-mode .item-date { color: #9eafc2 !important; }
 </style>
 <style>
 /* Web-only report: local-file buttons are retired (edits save to the live link automatically) */
-#btn-autosave, #btn-export, #btn-import, .print-btn, #nav-counter, #nav-arrows { display: none !important; }
+#btn-autosave, #btn-export, #btn-import, .print-btn, #nav-counter, #nav-arrows, #btn-add-track { display: none !important; }
+/* Token tiles: trash icon appears top-right on hover */
+.token-tile .del-btn { opacity: 0; font-size: 13px !important; padding: 2px 4px !important; }
+.token-tile:hover .del-btn { opacity: 1; }
+/* Workstreams: sub-initiative list + hover delete icons */
+.sub-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sub-head strong { flex: 1; }
+.sub-line { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 14px; }
+.sub-bullet { color: var(--muted); }
+.sub-text { flex: 1; min-width: 0; color: var(--muted); }
+.sub-text:empty::before { content: 'New sub-initiative…'; color: var(--border); font-style: italic; }
+.sub-add { margin: 4px 0 2px 14px; font-size: 11px !important; padding: 2px 8px !important; }
+.initiative-row:hover .del-btn, .sub-head:hover .del-btn, .sub-line:hover .del-btn { opacity: 1; }
+/* Top of MINDs: drag handle to re-prioritise */
+.tom-handle { cursor: grab; color: var(--muted); opacity: .35; user-select: none; padding: 0 6px 0 0; font-size: 15px; line-height: 1; letter-spacing: -2px; align-self: center; flex-shrink: 0; }
+.tom-item:hover .tom-handle { opacity: .9; }
+.tom-item.dragging { opacity: .35; }
+.tom-item.drag-over { box-shadow: 0 -3px 0 0 var(--blue); }
+body.pdf-mode .tom-handle { display: none !important; }
+@media print { .tom-handle { display: none !important; } }
 </style>
 </head>
 <script>
@@ -1183,7 +1202,8 @@ function renderSlide2() {
   const items = (d.items || []).map((item, i) => {
     const txt  = typeof item === 'string' ? item : (item.text || '');
     const done = typeof item === 'object' && !!item.done;
-    return `<li class="tom-item${done?' done':''}">
+    return `<li class="tom-item${done?' done':''}" data-tom-idx="${i}">
+      <span class="tom-handle" title="Drag to move up or down">⋮⋮</span>
       <button class="chk-btn tom-chk" data-s2-done="${i}" title="${done?'Mark incomplete':'Mark complete'}">✓</button>
       <span class="item-text" contenteditable="true" data-s2="item" data-idx="${i}">${esc(txt)}</span>
       <button class="del-btn" data-s2-del="${i}" title="Remove">✕</button>
@@ -1219,8 +1239,8 @@ function renderSlide3() {
       </div>
       <div class="token-bar-wrap"><div class="token-bar" style="width:${pct}%;background:${color}"></div></div>
       <div class="token-pct">${pct}% consumed</div>
-      <button class="del-btn" data-s3del="${ti}" title="Remove initiative"
-              style="position:absolute;top:4px;right:4px;font-size:9px;padding:1px 4px">✕</button>
+      <button class="del-btn" data-s3del="${ti}" title="Delete this initiative"
+              style="position:absolute;top:4px;right:4px">🗑</button>
     </div>`;
   }).join('');
   return `<section class="slide" id="slide-3" data-slide-id="slide3">
@@ -1303,8 +1323,12 @@ function renderSlideCal() {
   let cells='';
   for (let i=0;i<tot;i++) {
     const n=i-off+1;
+    const dw0=i%7;
+    if (dw0>=5) continue;                                   // Saturday/Sunday are not shown
+    const rowStart=i-dw0;                                    // skip a week row that has no weekdays in this month
+    if (![0,1,2,3,4].some(k=>{const m=rowStart+k-off+1;return m>=1&&m<=dim;})) continue;
     if(n<1||n>dim){cells+=`<div class="sc-cell empty"></div>`;continue;}
-    const dw=i%7,we=dw>=5,tdy=n===tdN;
+    const dw=dw0,we=false,tdy=n===tdN;
     const ms=(byDay[n]||[]).slice().sort((a,b)=>a.start.localeCompare(b.start));
     cells+=`<div class="sc-cell${we?' we':''}${tdy?' today':''}">
       <div class="sc-dn">${n}</div>
@@ -1329,7 +1353,7 @@ function renderSlideCal() {
       <div class="meta"><strong>${esc(monthStr)}</strong>${meetings.length} external meetings · ${esc((state.meta||{}).pid||'')}</div>
     </div>
     ${legendItems ? `<div class="sc-legend">${legendItems}</div>` : ''}
-    <div class="sc-day-hdrs">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>`<div class="sc-dh">${x}</div>`).join('')}</div>
+    <div class="sc-day-hdrs">${['Mon','Tue','Wed','Thu','Fri'].map(x=>`<div class="sc-dh">${x}</div>`).join('')}</div>
     <div class="sc-grid">${cells}</div>
   </section>`;
 }
@@ -1349,14 +1373,23 @@ function renderSlide4() {
     </div>`;
   }).join('');
 
-  const subs = (d.in_flight || []).map((init, i) =>
-    `<li>
-      <strong contenteditable="true" data-s4-name="${i}" style="display:block">${esc(init.name)}</strong>
-      <span contenteditable="true" data-s4-sub="${i}"
-            style="color:var(--muted);display:block;min-height:1.4em"
-            data-placeholder="Add description…">${esc(init.sub||'')}</span>
-    </li>`
-  ).join('');
+  const subs = (d.in_flight || []).map((init, i) => {
+    // First time: turn the old "a, b, c" text into a proper list
+    if (!Array.isArray(init.subs)) init.subs = (init.sub || '').split(',').map(s => s.trim()).filter(Boolean);
+    const lines = init.subs.map((s, j) =>
+      `<div class="sub-line"><span class="sub-bullet">–</span>` +
+      `<span class="sub-text" contenteditable="true" data-s4-subitem="${i}" data-si="${j}">${esc(s)}</span>` +
+      `<button class="del-btn" data-s4-subdel="${i}" data-si="${j}" title="Delete this line">✕</button></div>`
+    ).join('');
+    return `<li>
+      <div class="sub-head">
+        <strong contenteditable="true" data-s4-name="${i}">${esc(init.name)}</strong>
+        <button class="del-btn" data-s4-del="${i}" title="Delete this initiative">🗑</button>
+      </div>
+      ${lines}
+      <button class="add-btn sub-add" data-s4-subadd="${i}">+ Add New</button>
+    </li>`;
+  }).join('');
 
   let completedHtml = '';
   if (showCompleted) {
@@ -1588,6 +1621,43 @@ function shiftQuote(dir) {
   scheduleSave();
 }
 
+// ── TOP of MINDs: drag & drop to re-prioritise ────────────────────
+(function() {
+  const slides = document.getElementById('slides');
+  let from = null;
+  const clearMarks = () => slides.querySelectorAll('.drag-over,.dragging').forEach(el => el.classList.remove('drag-over','dragging'));
+  const noDrag = () => slides.querySelectorAll('.tom-item[draggable]').forEach(li => li.removeAttribute('draggable'));
+  slides.addEventListener('mousedown', e => { const h = e.target.closest && e.target.closest('.tom-handle'); if (h) h.closest('.tom-item').draggable = true; });
+  slides.addEventListener('mouseup', noDrag);
+  slides.addEventListener('dragstart', e => {
+    const li = e.target.closest && e.target.closest('.tom-item'); if (!li) return;
+    from = parseInt(li.dataset.tomIdx); li.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(from));
+  });
+  slides.addEventListener('dragover', e => {
+    const li = e.target.closest && e.target.closest('.tom-item'); if (from === null || !li) return;
+    e.preventDefault(); slides.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over')); li.classList.add('drag-over');
+  });
+  slides.addEventListener('drop', e => {
+    const li = e.target.closest && e.target.closest('.tom-item'); if (from === null || !li) return;
+    e.preventDefault();
+    const to = parseInt(li.dataset.tomIdx), arr = state.slide2.items;
+    if (!isNaN(to) && to !== from) { const [m] = arr.splice(from, 1); arr.splice(to, 0, m); scheduleSave(); }
+    from = null; clearMarks(); noDrag(); renderAll();
+  });
+  slides.addEventListener('dragend', () => { from = null; clearMarks(); noDrag(); });
+})();
+
+// Enter inside a sub-initiative line starts the next one
+document.getElementById('slides').addEventListener('keydown', function(e) {
+  const t = e.target;
+  if (e.key === 'Enter' && t.dataset && t.dataset.s4Subitem !== undefined) {
+    e.preventDefault();
+    const b = document.querySelector(`[data-s4-subadd="${t.dataset.s4Subitem}"]`);
+    t.blur(); if (b) setTimeout(() => (document.querySelector(`[data-s4-subadd="${t.dataset.s4Subitem}"]`) || b).click(), 30);
+  }
+});
+
 // ── MAIN EVENT DELEGATION ─────────────────────────────────────────
 document.getElementById('slides').addEventListener('click', function(e) {
   const t = e.target;
@@ -1762,8 +1832,29 @@ document.getElementById('slides').addEventListener('click', function(e) {
     return;
   }
 
+  // Sub-initiative lines: delete / add
+  if (t.dataset.s4Subdel !== undefined) {
+    const init = state.slide4.in_flight[parseInt(t.dataset.s4Subdel)];
+    if (init && Array.isArray(init.subs)) { init.subs.splice(parseInt(t.dataset.si), 1); init.sub = init.subs.join(', '); }
+    reRenderSlide('slide4', renderSlide4);
+    scheduleSave();
+    return;
+  }
+  if (t.dataset.s4Subadd !== undefined) {
+    const i = parseInt(t.dataset.s4Subadd), init = state.slide4.in_flight[i];
+    if (init) {
+      if (!Array.isArray(init.subs)) init.subs = [];
+      init.subs.push('');
+      reRenderSlide('slide4', renderSlide4);
+      const el = document.querySelector(`[data-s4-subitem="${i}"][data-si="${init.subs.length - 1}"]`);
+      if (el) el.focus();
+    }
+    return;
+  }
+
   // Delete slide4 in-flight
   if (t.dataset.s4Del !== undefined) {
+    if (!confirm('Delete this initiative (and its sub-initiatives)?')) return;
     state.slide4.in_flight.splice(parseInt(t.dataset.s4Del), 1);
     reRenderSlide('slide4', renderSlide4);
     scheduleSave();
@@ -1846,7 +1937,17 @@ document.getElementById('slides').addEventListener('blur', function(e) {
     const init = (state.slide4.in_flight||[])[parseInt(t.dataset.s4Name)];
     if (init) { init.name = val; scheduleSave(); } return;
   }
-  // Slide 4 initiative sub-description
+  // Slide 4 sub-initiative line
+  if (t.dataset.s4Subitem !== undefined) {
+    const i = parseInt(t.dataset.s4Subitem), init = (state.slide4.in_flight||[])[i];
+    if (init && Array.isArray(init.subs)) {
+      init.subs[parseInt(t.dataset.si)] = val;
+      if (val === '') { init.subs.splice(parseInt(t.dataset.si), 1); init.sub = init.subs.join(', '); scheduleSave(); reRenderSlide('slide4', renderSlide4); return; }  // blank line = remove it
+      init.sub = init.subs.join(', '); scheduleSave();
+    }
+    return;
+  }
+  // Slide 4 initiative sub-description (old single-text format)
   if (t.dataset.s4Sub !== undefined) {
     const init = (state.slide4.in_flight||[])[parseInt(t.dataset.s4Sub)];
     if (init) { init.sub = val; scheduleSave(); } return;
