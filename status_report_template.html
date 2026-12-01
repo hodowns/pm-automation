@@ -795,6 +795,18 @@ body.pdf-mode .item-date { color: #9eafc2 !important; }
 .sub-text:empty::before { content: 'New sub-initiative…'; color: var(--border); font-style: italic; }
 .sub-add { margin: 4px 0 2px 14px; font-size: 11px !important; padding: 2px 8px !important; }
 .initiative-row:hover .del-btn, .sub-head:hover .del-btn, .sub-line:hover .del-btn { opacity: 1; }
+/* Initiative slides: hover toolbar + bottom add bar */
+.slide[data-track] { position: relative; }
+.trbar { position: absolute; right: 14px; bottom: 12px; display: flex; gap: 4px; opacity: 0; transition: opacity .15s; }
+.slide[data-track]:hover .trbar { opacity: 1; }
+.trbar button { background: var(--surface); border: 1px solid var(--border); color: var(--muted); border-radius: 4px; width: 28px; height: 26px; cursor: pointer; font-size: 12px; }
+.trbar button:hover { color: var(--blue); border-color: var(--blue); }
+.trbar button[data-trremove]:hover { color: var(--red); border-color: var(--red); }
+#add-track-bar { display: flex; gap: 10px; justify-content: center; padding: 28px 0 60px; }
+#reorder-list li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: grab; }
+#reorder-list li.dragging { opacity: .4; }
+body.pdf-mode .trbar, body.pdf-mode #add-track-bar { display: none !important; }
+@media print { .trbar, #add-track-bar { display: none !important; } }
 /* Top of MINDs: drag handle to re-prioritise */
 .tom-handle { cursor: grab; color: var(--muted); opacity: .35; user-select: none; padding: 0 6px 0 0; font-size: 15px; line-height: 1; letter-spacing: -2px; align-self: center; flex-shrink: 0; }
 .tom-item:hover .tom-handle { opacity: .9; }
@@ -908,6 +920,18 @@ try { if (localStorage.getItem('sr_theme') === 'dark') document.documentElement.
     <div class="modal-actions">
       <button class="btn-cancel" id="modal-cancel">Cancel</button>
       <button class="btn-primary" id="modal-confirm">Add Track</button>
+    </div>
+  </div>
+</div>
+
+<!-- Reorder Initiatives Modal -->
+<div id="modal-reorder" class="modal-overlay" hidden>
+  <div class="modal-box">
+    <h3>Reorder Initiatives</h3>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 8px">Drag an initiative up or down, then click Done.</p>
+    <ul id="reorder-list" style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto"></ul>
+    <div class="modal-actions">
+      <button class="btn-primary" id="reorder-done">Done</button>
     </div>
   </div>
 </div>
@@ -1533,6 +1557,11 @@ function renderTrack(track, isCompleted) {
         <span contenteditable="true" data-trh="${track.id}" data-hf="project_end">${esc(track.project_end||'')}</span>
       </div>
     </div>
+    ${isCompleted ? '' : `<div class="trbar">
+      <button data-trmove="${track.id}" data-dir="-1" title="Move this initiative earlier">▲</button>
+      <button data-trmove="${track.id}" data-dir="1" title="Move this initiative later">▼</button>
+      <button data-trremove="${track.id}" title="Delete this initiative">🗑</button>
+    </div>`}
     <div style="margin-top:10px">
       <button class="exec-summary-toggle" data-es-toggle="${track.id}">Executive Summary</button>
       <div class="exec-summary-body" id="es-${track.id}" hidden>
@@ -1547,6 +1576,10 @@ const allSlides = [];
 function renderAll() {
   let html = renderSlide1() + renderSlide2() + renderSlide3() + renderSlideCal() + renderSlide4();
   (state.tracks || []).forEach(t => { html += renderTrack(t, false); });
+  html += `<div id="add-track-bar">
+    <button class="add-btn" id="btn-add-initiative">+ Add Initiative</button>
+    <button class="add-btn" id="btn-reorder-init">⇅ Reorder Initiatives</button>
+  </div>`;
   if (state.slide4 && state.slide4.show_completed) {
     (state.completed_tracks || []).forEach(t => { html += renderTrack(t, true); });
   }
@@ -1832,6 +1865,41 @@ document.getElementById('slides').addEventListener('click', function(e) {
     return;
   }
 
+  // Initiative slides: move / delete / add / reorder
+  if (t.dataset.trmove !== undefined) {
+    const a = state.tracks, i = a.findIndex(x => x.id === t.dataset.trmove), j = i + parseInt(t.dataset.dir);
+    if (i < 0 || j < 0 || j >= a.length) return;
+    [a[i], a[j]] = [a[j], a[i]];
+    const id = a[j].id; renderAll(); scheduleSave();
+    const el = document.getElementById('track-' + id); if (el) el.scrollIntoView({block: 'center'});
+    return;
+  }
+  if (t.dataset.trremove !== undefined) {
+    const tr = state.tracks.find(x => x.id === t.dataset.trremove); if (!tr) return;
+    if (!confirm('Delete the "' + (tr.title || 'this') + '" initiative slide?\n\n(Its Token card and Workstreams row are separate and stay until you delete them there.)')) return;
+    state.tracks = state.tracks.filter(x => x.id !== tr.id);
+    renderAll(); scheduleSave();
+    return;
+  }
+  if (t.id === 'btn-add-initiative') {
+    const today = new Date().toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'});
+    const nt = {
+      id: 'new_' + Date.now(), title: 'New Initiative', pid: PID, date: today, coh_engineer: '', cisco_engineers: '',
+      status: 'active', project_start: '', project_end: '', budget_consumed: 0, executive_summary: '',
+      key_activities: [{num: 1, task: '', status: 'Not Started', outcome: ''}], project_status: [], next_steps: []
+    };
+    state.tracks.push(nt); renderAll(); scheduleSave();
+    const el = document.getElementById('track-' + nt.id);
+    if (el) { el.scrollIntoView({block: 'start'}); const h = el.querySelector('h2'); if (h) { h.focus(); document.execCommand('selectAll', false, null); } }
+    return;
+  }
+  if (t.id === 'btn-reorder-init') {
+    const ul = document.getElementById('reorder-list');
+    ul.innerHTML = state.tracks.map(x => `<li draggable="true" data-id="${x.id}"><span class="tom-handle">⋮⋮</span>${esc(x.title || '')}</li>`).join('');
+    document.getElementById('modal-reorder').hidden = false;
+    return;
+  }
+
   // Sub-initiative lines: delete / add
   if (t.dataset.s4Subdel !== undefined) {
     const init = state.slide4.in_flight[parseInt(t.dataset.s4Subdel)];
@@ -2071,6 +2139,27 @@ document.getElementById('import-file-input').onchange = function(e) {
   r.readAsText(file);
   e.target.value = '';
 };
+
+// ── REORDER INITIATIVES MODAL (drag & drop) ────────────────────────
+(function() {
+  const ul = document.getElementById('reorder-list'); let dragEl = null;
+  ul.addEventListener('dragstart', e => { dragEl = e.target.closest('li'); if (dragEl) { dragEl.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragEl.dataset.id); } });
+  ul.addEventListener('dragover', e => {
+    const li = e.target.closest('li'); if (!dragEl || !li || li === dragEl) return;
+    e.preventDefault();
+    const r = li.getBoundingClientRect();
+    ul.insertBefore(dragEl, (e.clientY - r.top) < r.height / 2 ? li : li.nextSibling);
+  });
+  ul.addEventListener('drop', e => e.preventDefault());
+  ul.addEventListener('dragend', () => { if (dragEl) dragEl.classList.remove('dragging'); dragEl = null; });
+  document.getElementById('reorder-done').onclick = function() {
+    const order = [...ul.querySelectorAll('li')].map(li => li.dataset.id);
+    const byId = Object.fromEntries(state.tracks.map(x => [x.id, x]));
+    const sorted = order.map(id => byId[id]).filter(Boolean);
+    if (sorted.length === state.tracks.length && order.some((id, i) => id !== state.tracks[i].id)) { state.tracks = sorted; renderAll(); scheduleSave(); }
+    document.getElementById('modal-reorder').hidden = true;
+  };
+})();
 
 // ── ADD TRACK MODAL ────────────────────────────────────────────────
 document.getElementById('modal-cancel').onclick = function() {
