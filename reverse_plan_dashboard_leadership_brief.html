@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reverse Plan Dashboard - Leadership Brief</title>
+<style>
+:root{--bg:#fff;--text:#1a2433;--muted:#5b6778;--line:#d9dee6;--accent:#1565A0;--soft:#f3f6fa}
+@media (prefers-color-scheme:dark){:root{--bg:#10151c;--text:#e6ebf2;--muted:#9aa6b6;--line:#2a3340;--accent:#6db3ec;--soft:#18202a}}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Aptos,"Segoe UI",system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:32px 16px 48px}
+h1{font-size:26px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 24px}
+h2{font-size:17px;margin:28px 0 8px;color:var(--accent)}
+.lead{background:var(--soft);border-left:4px solid var(--accent);padding:12px 16px;border-radius:4px}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
+th{background:var(--accent);color:#fff;text-align:left;padding:8px 10px}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{font-weight:600;white-space:nowrap}
+.note{color:var(--muted);font-size:13px;margin-top:24px}
+@media print{main{padding:0}}
+</style>
+</head>
+<body>
+<main>
+<h1>FY27 Reverse Plan Dashboard</h1>
+<p class="sub">Leadership brief for Public Sector senior leadership</p>
+
+<p class="lead">Revenue is recognized only when a milestone is complete and its MCC is submitted to RAO before the quarter's deadline. The dashboard shows, in one place and without manual compilation, which milestones will land in the quarter, which are at risk, and who owns each. It reads directly from the reverse plans that PMs update every Friday.</p>
+
+<h2>What each tab is for</h2>
+<table>
+<thead><tr><th>Tab</th><th>Question it answers</th><th>What it gives you that the others don't</th></tr></thead>
+<tbody>
+<tr><td>Overview</td><td>What needs action right now?</td><td>The full working detail: every milestone with its tasks, dates, risks and mitigations, sorted by risk, deadline or revenue. This is where PMs act.</td></tr>
+<tr><td>By Market</td><td>How is each market doing?</td><td>Results grouped by market (SLED East, SLED West, NSO, DIB, DOW, CIV) with revenue and on-track / at-risk / blocked counts. A market with no plans loaded is flagged "No data loaded", so gaps in participation are visible.</td></tr>
+<tr><td>Portfolio</td><td>How is this PM or project doing?</td><td>Filter by PM, market or project and get a plain-English summary of that slice, including the key blocker and nearest deadline. Suited to 1:1s and project reviews.</td></tr>
+<tr><td>History</td><td>Are plans being kept current?</td><td>A dated log of who created or updated which plan. It is the evidence that the Friday update discipline is happening.</td></tr>
+<tr><td>Calendar</td><td>What lands when, against the finance deadlines?</td><td>Milestone and task dates on a month grid, overlaid with the FY27 fiscal calendar: MCC submission deadlines, the 5-day rule, OP/compliance dates, holidays and shutdown. It shows whether plan dates fit inside the real finance windows.</td></tr>
+<tr><td>Leadership</td><td>What is the one-page answer?</td><td>A printable summary: total pipeline, on-track vs. at-risk vs. blocked revenue, a close forecast, results by market, a "Needs Attention" list, and milestones due in the next 14 days.</td></tr>
+<tr><td>Data Audit</td><td>Can we trust these numbers?</td><td>Automated checks on the plan data itself (missing PID, PM, revenue or MCC date; duplicates; overdue tasks on an "on-track" milestone; quarter mismatches; slips not flagged). Errors surface as a count on the tab.</td></tr>
+</tbody>
+</table>
+
+<h2>How they fit together</h2>
+<p><strong>Act:</strong> Overview. <strong>Slice:</strong> By Market and Portfolio. <strong>Look ahead and back:</strong> Calendar and History. <strong>Decide:</strong> Leadership. <strong>Trust:</strong> Data Audit. Leadership numbers are only as good as the underlying plans, which is why the audit sits beside them.</p>
+
+<h2>How leadership uses it</h2>
+<p>Reverse plans feed the Upside/Risk Reverse Plan Calendar reviewed every Fiscal Friday. PMs update their plans by end of day Friday, so the review reflects current status. A missing or out-of-date plan shows as critically late or does not appear, which the Data Audit and History tabs make visible.</p>
+
+<p class="note">Source: dashboard page and its FAQ at wwwin-github.cisco.com/pages/cx-usps-auto/Reverse-plans/. Tab purposes are summarized from what each tab displays and computes.</p>
+</main>
+</body>
+</html>

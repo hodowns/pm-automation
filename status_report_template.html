@@ -945,6 +945,12 @@ function setGhStatus(s) {
   label.textContent = map[s] || s;
 }
 
+// Decode GitHub's base64 content as UTF-8 (plain atob() mangles non-ASCII characters)
+function ghDecode(b64) {
+  const bin = atob(b64.replace(/\n/g, ''));
+  return new TextDecoder('utf-8').decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+
 async function ghLoad() {
   setGhStatus('loading');
   try {
@@ -953,7 +959,7 @@ async function ghLoad() {
     if (!r.ok) { setGhStatus('error'); return null; }
     const d = await r.json();
     _ghSha = d.sha;
-    return JSON.parse(atob(d.content.replace(/\n/g, '')));
+    return JSON.parse(ghDecode(d.content));
   } catch(e) { setGhStatus('error'); return null; }
 }
 
@@ -2076,7 +2082,7 @@ if (GH_ENABLED) {
   // Manual refresh button
   document.getElementById('btn-gh-refresh').onclick = async function() {
     if (_ghPending) {
-      state    = JSON.parse(atob(_ghPending.content.replace(/\n/g,'')));
+      state    = JSON.parse(ghDecode(_ghPending.content));
       _ghSha   = _ghPending.sha;
       _ghPending = null;
       document.getElementById('gh-refresh-banner').classList.remove('visible');
@@ -2094,7 +2100,7 @@ if (GH_ENABLED) {
 // Refresh banner buttons
 document.getElementById('gh-banner-apply').onclick = async function() {
   if (_ghPending) {
-    state = JSON.parse(atob(_ghPending.content.replace(/\n/g,'')));
+    state = JSON.parse(ghDecode(_ghPending.content));
     _ghSha = _ghPending.sha;
     _ghPending = null;
     renderAll(); setGhStatus('saved');

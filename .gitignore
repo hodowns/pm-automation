@@ -1,3 +1,12 @@
+# Scratch / junk
+.playwright-mcp/
+# Browser profiles (contain session cookies / caches — never commit)
+sdc_revenue_profile/
+Pipeline-visualizer/browser_profile/
+C*Tempgithub_state.json
+plan-view-check.png
+finance_report_burn_rate.png
+
 # Python
 __pycache__/
 *.pyc
