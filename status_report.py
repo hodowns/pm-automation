@@ -891,7 +891,19 @@ def scan_calendar(pid: str) -> list[dict]:
         print("  Warning: pywin32 not available — skipping calendar scan.", flush=True)
         return []
     try:
-        outlook = win32com.client.Dispatch("Outlook.Application")
+        try:
+            outlook = win32com.client.Dispatch("Outlook.Application")
+        except AttributeError as _e:
+            if "CLSIDToClassMap" not in str(_e):
+                raise
+            # Corrupt pywin32 type-library cache: move it aside (rebuilt automatically) and retry
+            import win32com as _w32, importlib
+            _gp = Path(_w32.__gen_path__)
+            _gp.rename(_gp.with_name(_gp.name + "_broken_" + datetime.now().strftime("%H%M%S")))
+            for _m in [m for m in list(sys.modules) if m.startswith("win32com.gen_py")]:
+                del sys.modules[_m]
+            importlib.reload(_w32.client)
+            outlook = win32com.client.Dispatch("Outlook.Application")
         ns  = outlook.GetNamespace("MAPI")
         cal = ns.GetDefaultFolder(9)
         items = cal.Items
@@ -1359,7 +1371,11 @@ def main():
     parser.add_argument("--gh-branch",     default="main",          help="GitHub branch (default: main)")
     parser.add_argument("--gh-token",      default="",              help="GitHub PAT (or set GH_PAT env var, or use --gh-save-token)")
     parser.add_argument("--gh-save-token", action="store_true",     help="Save --gh-token to ~/.claude/sr_gh_config.json for future use")
+    parser.add_argument("--local-only",    action="store_true",     help="Do NOT push to the web link (default is to push + open the web link)")
     args = parser.parse_args()
+    if not args.local_only and not args.gh_save_token:
+        args.push = True          # web version is the one true copy
+        args.deploy_pages = True
 
     # One-time token save
     if args.gh_save_token:
@@ -1434,6 +1450,14 @@ def main():
     state["slide_cal"]["year"]      = datetime.today().year
     state["slide_cal"]["month_num"] = datetime.today().month
 
+    # Calendar: always refresh for the current month (even with --no-scan); never blank it if the scan fails
+    print("Scanning calendar...", flush=True)
+    _cal = scan_calendar(pid)
+    if _cal:
+        state["slide_cal"]["meetings"] = _cal
+    else:
+        print("  Calendar scan returned nothing - keeping the existing meetings.", flush=True)
+
     # Scan for new content
     emails, webex_msgs = [], []
     if not args.no_scan:
@@ -1446,8 +1470,6 @@ def main():
         print("Scanning meeting notes...", flush=True)
         notes = scan_meeting_notes(pid, since)
 
-        print("Scanning calendar...", flush=True)
-        state["slide_cal"]["meetings"] = scan_calendar(pid)
 
         # AI enrichment from meeting notes + emails (replaces subject-line bullets)
         if notes or emails:
@@ -1464,20 +1486,13 @@ def main():
 
     # Generate HTML
     today_str = datetime.today().strftime("%Y-%m-%d")
-    out_file  = OUTPUT_DIR / f"{pid}_status_{today_str}.html"
+    BACKUP_DIR = OUTPUT_DIR / "_backups"
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    out_file  = BACKUP_DIR / f"{pid}_status_backup.html"   # one overwritten backup copy; not for editing
     print("\nGenerating report...", flush=True)
     generate_report(state, out_file)
 
-    # Fixed-name copy so a browser favorite always opens the newest report
-    latest_file = OUTPUT_DIR / f"{pid}_status_LATEST.html"
-    shutil.copyfile(out_file, latest_file)
-    print(f"Latest copy: {latest_file}", flush=True)
-
-    # Open in browser
-    subprocess.Popen(["start", "", str(out_file)], shell=True)
-    print(f"\nDone. Report opened in browser.", flush=True)
-    print(f"State saved to: {state_file}", flush=True)
-    print(f"Tip: Use 'Export State' in the report to save manual edits for next week.", flush=True)
+    web_url = f"https://wwwin-github.cisco.com/pages/{args.gh_org}/{args.gh_repo}/"
 
     # GitHub Pages push (--push flag)
     if args.push or args.deploy_pages:
@@ -1492,6 +1507,13 @@ def main():
                 push_index_to_github(state, args.gh_org, args.gh_repo, args.gh_branch, gh_token)
             elif args.push:
                 print("  Tip: add --deploy-pages on first run to also push index.html.", flush=True)
+            print("\nDone. Live report: " + web_url, flush=True)
+            print("  (Data edits show right away; a new page layout can take a few minutes to appear.)", flush=True)
+            subprocess.Popen(["start", "", web_url], shell=True)
+            return
+    # Local-only fallback (no push happened): open the backup copy
+    subprocess.Popen(["start", "", str(out_file)], shell=True)
+    print("\nDone (local only). Opened backup copy: " + str(out_file), flush=True)
 
 
 if __name__ == "__main__":

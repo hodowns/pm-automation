@@ -782,7 +782,7 @@ body.pdf-mode .item-date { color: #9eafc2 !important; }
 </style>
 <style>
 /* Web-only report: local-file buttons are retired (edits save to the live link automatically) */
-#btn-autosave, #btn-export, #btn-import, #btn-pdf { display: none !important; }
+#btn-autosave, #btn-export, #btn-import, .print-btn, #nav-counter, #nav-arrows { display: none !important; }
 </style>
 </head>
 <script>
@@ -803,7 +803,7 @@ try { if (localStorage.getItem('sr_theme') === 'dark') document.documentElement.
   <button class="nav-btn" id="btn-theme" title="Switch between light and dark theme">🌙 Dark</button>
   <button class="nav-btn" id="btn-autosave" title="Save your progress to disk">💾 Save progress</button>
   <button class="nav-btn" id="btn-export">Export</button>
-  <button id="btn-pdf" title="Save as PDF" style="
+  <button id="btn-pdf" title="Download the report as a PDF to your Downloads folder" style="
       background:none;border:none;cursor:pointer;padding:4px 8px;
       display:flex;align-items:center;gap:5px;color:var(--nav-fg,#fff);
       font-size:12px;font-family:var(--ff-body);border-radius:6px;
@@ -814,7 +814,7 @@ try { if (localStorage.getItem('sr_theme') === 'dark') document.documentElement.
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 1.5L18.5 9H13V3.5zM8 17v-1h8v1H8zm0-3v-1h8v1H8zm4-5h4v1h-4v-1zm-5 5.5l1.5 1.5L10 13l-3 3zm0-3l1.5 1.5L10 10l-3 3z"/>
       <path d="M12 13l-4 4h2.5v3h3v-3H16l-4-4z"/>
     </svg>
-    Save as PDF
+    PDF
   </button>
   <button class="nav-btn" id="btn-import">Import</button>
   <!-- GitHub collaboration controls — revealed only when GH_ENABLED=true -->
