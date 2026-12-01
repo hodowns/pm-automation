@@ -780,6 +780,10 @@ body.pdf-mode [contenteditable] { outline: none !important; box-shadow: none !im
 body.pdf-mode .item-date { color: #9eafc2 !important; }
 @keyframes spin { to { transform: rotate(360deg); } }
 </style>
+<style>
+/* Web-only report: local-file buttons are retired (edits save to the live link automatically) */
+#btn-autosave, #btn-export, #btn-import, #btn-pdf { display: none !important; }
+</style>
 </head>
 <script>
 // Apply saved theme before first paint (no light→dark flash). Default: light.
@@ -948,7 +952,16 @@ function setGhStatus(s) {
 // Decode GitHub's base64 content as UTF-8 (plain atob() mangles non-ASCII characters)
 function ghDecode(b64) {
   const bin = atob(b64.replace(/\n/g, ''));
-  return new TextDecoder('utf-8').decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+  return fixMojibake(new TextDecoder('utf-8').decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+}
+
+// Self-heal: repair UTF-8 text that was wrongly decoded as Latin-1 (e.g. "â\u0080\u0094" -> "—").
+// Applied to every saved/remote copy of the state so a garbled copy can never override clean data.
+function fixMojibake(s) {
+  return s.replace(/[Â-ô][\u0080-¿]{1,3}/g, function(m) {
+    try { return new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(m, function(c) { return c.charCodeAt(0); })); }
+    catch (e) { return m; }
+  });
 }
 
 async function ghLoad() {
@@ -959,11 +972,50 @@ async function ghLoad() {
     if (!r.ok) { setGhStatus('error'); return null; }
     const d = await r.json();
     _ghSha = d.sha;
-    return JSON.parse(ghDecode(d.content));
+    const parsed = JSON.parse(ghDecode(d.content));
+    _ghBase = JSON.parse(JSON.stringify(parsed));
+    return parsed;
   } catch(e) { setGhStatus('error'); return null; }
 }
 
-async function ghSave(s) {
+// ── 3-way merge so two people editing at once never overwrite each other ──
+let _ghBase = null;  // last state known to be on GitHub (common ancestor)
+const _clone = o => JSON.parse(JSON.stringify(o));
+const _eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function _isIdList(a) { return Array.isArray(a) && a.length && a.every(x => x && typeof x === 'object' && !Array.isArray(x) && x.id !== undefined); }
+// base = last synced, mine = my edits, theirs = what is on GitHub now. Where both changed the same value, mine wins.
+function mergeState(base, mine, theirs) {
+  if (_eq(mine, theirs)) return _clone(mine);
+  if (base !== undefined && _eq(mine, base)) return _clone(theirs);
+  if (base !== undefined && _eq(theirs, base)) return _clone(mine);
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+  if (isObj(mine) && isObj(theirs)) {
+    const b = isObj(base) ? base : {}, out = {};
+    new Set([...Object.keys(theirs), ...Object.keys(mine)]).forEach(k => {
+      const inM = k in mine, inT = k in theirs, inB = k in b;
+      if (inM && inT) out[k] = mergeState(b[k], mine[k], theirs[k]);
+      else if (inM && !inT) { if (!inB || !_eq(mine[k], b[k])) out[k] = _clone(mine[k]); }   // they deleted it: keep only if I changed it
+      else if (!inM && inT) { if (!inB || !_eq(theirs[k], b[k])) out[k] = _clone(theirs[k]); } // I deleted it: keep only if they changed it
+    });
+    return out;
+  }
+  if (_isIdList(mine) && _isIdList(theirs)) {
+    const bl = _isIdList(base) ? base : [], byId = (arr, id) => arr.find(x => x.id === id);
+    const out = [], seen = new Set();
+    mine.forEach(m => {
+      seen.add(m.id);
+      const t = byId(theirs, m.id), b = byId(bl, m.id);
+      if (t) out.push(mergeState(b, m, t));
+      else if (!b) out.push(_clone(m));                       // I added it
+      else if (!_eq(m, b)) out.push(_clone(m));               // they deleted it but I edited it
+    });
+    theirs.forEach(t => { if (!seen.has(t.id) && !byId(bl, t.id)) out.push(_clone(t)); }); // they added it
+    return out;
+  }
+  return _clone(mine);  // same item changed by both: mine wins
+}
+
+async function ghSave(s, _retry) {
   if (!GH_ENABLED) return;
   if (!ghToken()) { showPatModal(); return; }
   setGhStatus('saving');
@@ -977,13 +1029,25 @@ async function ghSave(s) {
     if (r.ok) {
       const d = await r.json();
       _ghSha   = d.content.sha;
-      _ghDirty = false;
-      setGhStatus('saved');
-    } else if (r.status === 409) {
-      setGhStatus('conflict');
-      document.getElementById('gh-conflict-banner').classList.add('visible');
+      _ghBase  = _clone(s);
+      _ghDirty = (s !== state) ? true : false;
+      setGhStatus(_ghDirty ? 'unsaved' : 'saved');
+    } else if (r.status === 409 || r.status === 422) {
+      // Someone else saved first: pull their version, merge it with mine, and save again automatically.
+      if (_retry) { setGhStatus('conflict'); document.getElementById('gh-conflict-banner').classList.add('visible'); return; }
+      const base = _ghBase;
+      const rr = await fetch(`${GH.base}/repos/${GH.org}/${GH.repo}/contents/${GH.path}`, { headers: ghHeaders() });
+      if (!rr.ok) { setGhStatus('error'); return; }
+      const dd = await rr.json();
+      const theirs = JSON.parse(ghDecode(dd.content));
+      _ghSha = dd.sha;
+      state = mergeState(base || theirs, state, theirs);
+      renderAll();
+      await ghSave(state, true);
     } else if (r.status === 401) {
       showPatModal('Token rejected (401).'); setGhStatus('error');
+    } else if (r.status === 403 || r.status === 404) {
+      showPatModal('Save refused (' + r.status + '). Your GitHub account needs Write access to this repo, and the token needs the repo scope (and SSO authorization if shown).'); setGhStatus('error');
     } else {
       setGhStatus('error');
     }
@@ -997,8 +1061,16 @@ async function ghPoll() {
     if (!r.ok) return;
     const d = await r.json();
     if (d.sha && d.sha !== _ghSha) {
-      _ghPending = d;
-      document.getElementById('gh-refresh-banner').classList.add('visible');
+      const theirs = JSON.parse(ghDecode(d.content));
+      const ae = document.activeElement;
+      const typing = ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName));
+      if (!typing && !_ghDirty) {
+        // Nothing of mine is pending: quietly show the other person's changes
+        state = theirs; _ghSha = d.sha; _ghBase = _clone(theirs); renderAll(); setGhStatus('saved');
+      } else {
+        _ghPending = d;
+        document.getElementById('gh-refresh-banner').classList.add('visible');
+      }
     }
   } catch(e) {}
 }
@@ -1047,7 +1119,7 @@ function loadState() {
   try {
     const s = localStorage.getItem(STORAGE_KEY);
     if (s) {
-      state = JSON.parse(s);
+      state = JSON.parse(fixMojibake(s));
       // Calendar meetings are scan data — always refresh from the current HTML.
       // They are never user-edited so localStorage should never win here.
       if (REPORT_DATA.slide_cal) {
@@ -2083,7 +2155,7 @@ if (GH_ENABLED) {
   document.getElementById('btn-gh-refresh').onclick = async function() {
     if (_ghPending) {
       state    = JSON.parse(ghDecode(_ghPending.content));
-      _ghSha   = _ghPending.sha;
+      _ghSha   = _ghPending.sha; _ghBase = JSON.parse(JSON.stringify(state));
       _ghPending = null;
       document.getElementById('gh-refresh-banner').classList.remove('visible');
       renderAll(); setGhStatus('saved');
@@ -2101,7 +2173,7 @@ if (GH_ENABLED) {
 document.getElementById('gh-banner-apply').onclick = async function() {
   if (_ghPending) {
     state = JSON.parse(ghDecode(_ghPending.content));
-    _ghSha = _ghPending.sha;
+    _ghSha = _ghPending.sha; _ghBase = JSON.parse(JSON.stringify(state));
     _ghPending = null;
     renderAll(); setGhStatus('saved');
   } else {
@@ -2337,6 +2409,7 @@ loadState();
     banner.style.display = (warn && !GH_ENABLED) ? 'block' : 'none';
   }
   window.addEventListener('beforeunload', function(e){
+    if (GH_ENABLED) { if (_ghDirty) { e.preventDefault(); e.returnValue = ''; } return; }  // web version: only warn if an edit hasn't synced yet
     if (curMode !== 'on') { e.preventDefault(); e.returnValue = ''; }
   });
   async function write(){
